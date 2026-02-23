@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ruleta de Temas - UNCIENCIAS</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;700;900&display=swap');
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #0f172a;
+            color: white;
+            min-height: 100vh;
+            margin: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 2rem;
+            overflow-y: auto;
+        }
+
+        #wheel-container {
+            position: relative;
+            width: 500px;
+            height: 500px;
+            margin-top: 20px;
+        }
+
+        canvas {
+            border-radius: 50%;
+            box-shadow: 0 0 50px rgba(0, 0, 0, 0.5), 0 0 20px rgba(16, 185, 129, 0.2);
+            transition: transform 4s cubic-bezier(0.15, 0, 0.15, 1);
+        }
+
+        #pointer {
+            position: absolute;
+            top: -20px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 40px;
+            height: 40px;
+            background: #ef4444;
+            clip-path: polygon(50% 100%, 0 0, 100% 0);
+            z-index: 20;
+            filter: drop-shadow(0 4px 4px rgba(0,0,0,0.5));
+        }
+
+        .spin-button {
+            background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+            box-shadow: 0 4px 0 #047857;
+            transition: all 0.1s;
+        }
+
+        .spin-button:active {
+            transform: translateY(4px);
+            box-shadow: 0 0 0 #047857;
+        }
+
+        .spin-button:disabled {
+            background: #475569;
+            box-shadow: none;
+            cursor: not-allowed;
+        }
+
+        #result-overlay {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.9);
+            z-index: 50;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            backdrop-filter: blur(8px);
+        }
+
+        .winner-card {
+            animation: popIn 0.5s cubic-bezier(0.26, 0.53, 0.74, 1.48);
+        }
+
+        @keyframes popIn {
+            0% { transform: scale(0.5); opacity: 0; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+
+        /* Estilo para la bitácora */
+        .assignment-list {
+            width: 100%;
+            max-width: 600px;
+            margin-top: 3rem;
+            background: #1e293b;
+            border-radius: 1.5rem;
+            padding: 1.5rem;
+            border: 1px solid #334155;
+        }
+
+        .animate-fade-in {
+            animation: fadeIn 0.5s ease-out forwards;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Cabecera -->
+    <div class="text-center mb-4">
+        <h1 class="text-3xl font-black text-emerald-400 tracking-tighter uppercase">Sorteo de Temas por Grupo</h1>
+        <p class="text-slate-400 text-sm font-bold uppercase tracking-widest italic tracking-widest">Actividad Final Presencial - UNCIENCIAS</p>
+    </div>
+
+    <!-- Contador de Grupos -->
+    <div class="mb-4 bg-slate-800 px-4 py-2 rounded-full border border-slate-700">
+        <span class="text-xs font-bold text-slate-400 uppercase">Grupos Pendientes:</span>
+        <span id="themes-count" class="text-emerald-400 font-black ml-2 text-xl">5</span>
+    </div>
+
+    <!-- La Ruleta -->
+    <div id="wheel-container">
+        <div id="pointer"></div>
+        <canvas id="wheel" width="500" height="500"></canvas>
+    </div>
+
+    <!-- Botón de Acción -->
+    <button id="spin-btn" onclick="spin()" class="spin-button mt-8 px-12 py-4 rounded-2xl text-xl font-black uppercase tracking-widest">
+        ¡Sortear Tema!
+    </button>
+
+    <!-- Bitácora de Asignación -->
+    <div class="assignment-list shadow-xl">
+        <h3 class="text-emerald-400 font-black uppercase tracking-widest text-sm mb-4 border-b border-slate-700 pb-2">
+            <i class="fa-solid fa-list-check mr-2"></i> Registro de Asignaciones
+        </h3>
+        <div id="assignment-log" class="space-y-3">
+            <p id="empty-log" class="text-slate-500 italic text-sm text-center py-4">Aún no se han asignado temas...</p>
+        </div>
+    </div>
+
+    <!-- Overlay de Resultado -->
+    <div id="result-overlay">
+        <div class="winner-card bg-white text-slate-900 p-8 rounded-3xl text-center max-w-xl shadow-2xl border-4 border-emerald-500">
+            <h3 class="text-xs font-black text-emerald-600 uppercase tracking-widest mb-2" id="option-badge">OPCIÓN #X</h3>
+            <h2 id="winner-title" class="text-2xl font-black mb-2 leading-tight text-slate-800 uppercase">TÍTULO</h2>
+            <p id="winner-desc" class="text-sm text-slate-600 mb-6 leading-relaxed font-medium">Descripción...</p>
+            
+            <div class="mb-6">
+                <label class="block text-left text-xs font-bold text-slate-500 uppercase mb-1">Identificar Grupo (Ej: Grupo 3):</label>
+                <input type="text" id="group-name" placeholder="Escriba el grupo aquí..." 
+                    class="w-full px-4 py-3 bg-slate-100 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 font-bold">
+            </div>
+
+            <button onclick="confirmAssignment()" class="w-full bg-emerald-600 text-white py-4 rounded-xl font-black uppercase tracking-widest hover:bg-emerald-700 transition">
+                Confirmar y Registrar
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // Temas de la asignación con su número de opción original
+        let themes = [
+            {
+                id: 1,
+                title: "IA y Google Workspace",
+                desc: "Estructurar un proyecto científico usando IA, sincronizando Drive, Docs y Calendar."
+            },
+            {
+                id: 2,
+                title: "Gestión Ágil con Trello",
+                desc: "Diseñar un tablero Kanban con automatizaciones para la asignación de tareas."
+            },
+            {
+                id: 3,
+                title: "Transformación SAMR",
+                desc: "Rediseñar una actividad tradicional hasta el nivel de Redefinición."
+            },
+            {
+                id: 4,
+                title: "Comunicación y Versiones",
+                desc: "Establecer un flujo en Slack vinculado a Drive con trazabilidad de cambios."
+            },
+            {
+                id: 5,
+                title: "Protocolo Ético de IA",
+                desc: "Crear un manual interactivo basado en el Art. 43 del Reglamento de Evaluación."
+            }
+        ];
+
+        const canvas = document.getElementById('wheel');
+        const ctx = canvas.getContext('2d');
+        const spinBtn = document.getElementById('spin-btn');
+        const winnerTitle = document.getElementById('winner-title');
+        const winnerDesc = document.getElementById('winner-desc');
+        const optionBadge = document.getElementById('option-badge');
+        const overlay = document.getElementById('result-overlay');
+        const countDisplay = document.getElementById('themes-count');
+        const logContainer = document.getElementById('assignment-log');
+        const groupInput = document.getElementById('group-name');
+
+        let currentRotation = 0;
+        let isSpinning = false;
+        let lastWinnerIndex = -1;
+
+        const colors = ['#065f46', '#059669', '#10b981', '#34d399', '#022c22'];
+
+        function drawWheel() {
+            const numSegments = themes.length;
+            if (numSegments === 0) {
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                return;
+            }
+            const angle = 2 * Math.PI / numSegments;
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            themes.forEach((theme, i) => {
+                ctx.beginPath();
+                ctx.fillStyle = colors[i % colors.length];
+                ctx.moveTo(250, 250);
+                ctx.arc(250, 250, 250, i * angle, (i + 1) * angle);
+                ctx.fill();
+                ctx.strokeStyle = '#0f172a';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+
+                ctx.save();
+                ctx.translate(250, 250);
+                ctx.rotate(i * angle + angle / 2);
+                ctx.fillStyle = "white";
+                ctx.font = "bold 11px Inter";
+                ctx.textAlign = "right";
+                const label = `#${theme.id} ${theme.title.substring(0, 18)}`;
+                ctx.fillText(label.toUpperCase(), 230, 5);
+                ctx.restore();
+            });
+
+            // Centro
+            ctx.beginPath();
+            ctx.fillStyle = "#0f172a";
+            ctx.arc(250, 250, 45, 0, 2 * Math.PI);
+            ctx.fill();
+            ctx.strokeStyle = "#10b981";
+            ctx.lineWidth = 4;
+            ctx.stroke();
+            
+            ctx.fillStyle = "white";
+            ctx.font = "bold 12px Inter";
+            ctx.textAlign = "center";
+            ctx.fillText("UNC", 250, 255);
+
+            countDisplay.innerText = themes.length;
+        }
+
+        function spin() {
+            if (isSpinning || themes.length === 0) return;
+
+            isSpinning = true;
+            spinBtn.disabled = true;
+            groupInput.value = ""; 
+
+            const extraSpins = 8 + Math.random() * 5;
+            const randomAngle = Math.random() * (2 * Math.PI);
+            const totalRotation = currentRotation + (extraSpins * 2 * Math.PI) + randomAngle;
+
+            canvas.style.transform = `rotate(${totalRotation}rad)`;
+            currentRotation = totalRotation;
+
+            const segmentAngle = 2 * Math.PI / themes.length;
+            const actualRotation = totalRotation % (2 * Math.PI);
+            
+            let winnerIndex = themes.length - 1 - Math.floor(((actualRotation + (Math.PI / 2)) % (2 * Math.PI)) / segmentAngle);
+            if (winnerIndex < 0) winnerIndex += themes.length;
+            lastWinnerIndex = winnerIndex;
+
+            setTimeout(() => {
+                const winner = themes[lastWinnerIndex];
+                optionBadge.innerText = `OPCIÓN #${winner.id}`;
+                winnerTitle.innerText = winner.title;
+                winnerDesc.innerText = winner.desc;
+                overlay.style.display = 'flex';
+                groupInput.focus();
+                isSpinning = false;
+                spinBtn.disabled = false;
+            }, 4000);
+        }
+
+        function confirmAssignment() {
+            const groupName = groupInput.value.trim() || "Grupo Desconocido";
+            const winner = themes[lastWinnerIndex];
+
+            // Eliminar mensaje de "vacío"
+            const emptyMsg = document.getElementById('empty-log');
+            if (emptyMsg) emptyMsg.remove();
+
+            // Añadir a la bitácora con enumeración automática de la opción
+            const logEntry = document.createElement('div');
+            logEntry.className = "flex items-center justify-between bg-slate-700/50 p-3 rounded-lg border border-slate-600 animate-fade-in";
+            logEntry.innerHTML = `
+                <div class="flex items-center gap-3">
+                    <div class="bg-emerald-500 text-slate-900 w-8 h-8 rounded-full flex items-center justify-center font-black text-xs">
+                        ${winner.id}
+                    </div>
+                    <div>
+                        <span class="text-emerald-400 font-black text-[10px] uppercase block">${groupName}</span>
+                        <span class="text-white text-sm font-medium italic">${winner.title}</span>
+                    </div>
+                </div>
+                <i class="fa-solid fa-check-circle text-emerald-500"></i>
+            `;
+            logContainer.prepend(logEntry);
+
+            // Eliminar de la ruleta
+            themes.splice(lastWinnerIndex, 1);
+            lastWinnerIndex = -1;
+            overlay.style.display = 'none';
+            
+            if (themes.length === 0) {
+                spinBtn.innerText = "Sorteo Completado";
+                spinBtn.disabled = true;
+            }
+            
+            canvas.style.transition = 'none';
+            canvas.style.transform = `rotate(0rad)`;
+            currentRotation = 0;
+            
+            setTimeout(() => {
+                canvas.style.transition = 'transform 4s cubic-bezier(0.15, 0, 0.15, 1)';
+                drawWheel();
+            }, 50);
+        }
+
+        drawWheel();
+    </script>
+</body>
+</html>
